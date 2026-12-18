@@ -400,7 +400,21 @@ ich ihr diktiere, und fehlgeschlagene Kriterien als fehlgeschlagen stehen lassen
 
 **Test:** Alle zehn Zeilen der Tabelle in Spezifikation 6 haben einen Eintrag in *Ergebnis*.
 
-**Geprüft und korrigiert:** _(nachzutragen)_
+**Geprüft und korrigiert:** Abnahme am 18.12. zwischen 19:20 und 19:45, mit zwei getrennten
+Browserfenstern (Alessio und Lea, Edge). Ergebnisse stehen in Spezifikation 6.
+
+Alle zehn Kriterien erfüllt: A1 bis A8 bestanden, A9 bestanden (71 Java-Tests und 28
+Vitest-Tests, je 0 Fehler), A10 entfällt mangels Extras.
+
+Zwei Befunde aus der Abnahme selbst:
+
+1. Bei A5 zeigte sich, dass die zwei Nachrichten erst **nach** dem Wiederverbinden gesendet
+   werden können — während der Neustart läuft, ist die einzige Instanz weg und niemand kann
+   senden. Wer es trotzdem versucht, bekommt die Meldung aus S7. Das ist richtiges
+   Verhalten, aber es gehört festgehalten.
+2. Bei A8 fiel auf, dass der Hinweis auf zwei getrennte Fenster im README als Nebensatz im
+   Fliesstext stand und beim Lesen überlesen wurde. Er ist jetzt ein eigener,
+   hervorgehobener Block mit der Tastenkombination und der Begründung.
 
 ---
 

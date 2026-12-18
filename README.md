@@ -33,9 +33,16 @@ docker compose up -d --build
 
 Dann im Browser öffnen: **http://localhost:8080**
 
-Dort Namen eintippen, Raum wählen, «Betreten». Für zwei Gesprächspartner **zwei getrennte
-Fenster** öffnen (nicht den Tab duplizieren — Chrome kopiert dabei den `sessionStorage`, und
-beide Fenster hätten dieselbe Kennung).
+Dort Namen eintippen, Raum wählen, «Betreten».
+
+> **Zum Ausprobieren braucht es zwei getrennte Browserfenster.**
+>
+> `Strg+N` für ein neues Fenster, dann dort nochmal `localhost:8080` öffnen und einen
+> **anderen** Namen eintippen.
+>
+> **Nicht** den Tab duplizieren und **keinen** zweiten Tab im selben Fenster: Die Kennung
+> des Absenders liegt im `sessionStorage`, und den kopiert Chrome beim Duplizieren mit.
+> Beide Seiten hätten dann dieselbe Kennung und zeigten jede Nachricht als eigene an.
 
 Die vier Räume sind fest eingebaut:
 
