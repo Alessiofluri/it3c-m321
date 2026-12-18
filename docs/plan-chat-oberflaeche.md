@@ -373,7 +373,17 @@ wäre sie schon beim Schreiben veraltet.
 **Test:** `git ls-files | grep -E "^\.env$|node_modules"` ohne Treffer. README einmal von
 oben nach unten abarbeiten, als wäre man der Prüfer.
 
-**Geprüft und korrigiert:** _(nachzutragen)_
+**Geprüft und korrigiert:** Kein Code in diesem Schritt, deshalb keine Fragen dazu. Geprüft
+wurde stattdessen die Behauptung des README selbst:
+
+```
+git ls-files | grep -E "^\.env$|node_modules"   -> kein Treffer
+mvn test                                        -> 71 Tests, 0 Fehler
+docker compose run --rm --build web-ui-test     -> 28 Tests, 0 Fehler
+```
+
+Neue Variablen gibt es keine: Gateway und Oberfläche brauchen keine. Das steht jetzt als
+Notiz in `.env.example`, damit die Lücke nicht wie ein Versehen aussieht.
 
 ---
 
