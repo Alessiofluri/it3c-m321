@@ -178,7 +178,21 @@ senden — beide Aufrufe brauchen `roomId` und `senderId` als Pflichtfeld.
 aktiv; nach «Betreten» steht in den Entwicklerwerkzeugen unter Session Storage ein Name und
 eine UUID.
 
-**Geprüft und korrigiert:** _(nachzutragen)_
+**Geprüft und korrigiert:** Drei Fragen zu `session.ts`, `LoginScreen.vue` und `App.vue`.
+Alle drei richtig beantwortet: mit `localStorage` stünde in beiden Fenstern derselbe Name
+und S3 wäre nicht mehr prüfbar; `trim()` fängt Leerzeichen und Tabulatoren ab, damit ein
+Name nicht nur aus Leerzeichen besteht; die `senderId` gehört zur Person am Fenster, nicht
+zur einzelnen Nachricht. Ergänzt wurden zwei Folgen: ohne die `trim()`-Prüfung antwortet der
+Server mit `400` (`@NotBlank` auf `senderName`), und mit geteiltem `localStorage` zeigte
+jedes Fenster **jede** Nachricht als eigene an, weil der Vergleich der `senderId` immer
+zuträfe. Am Code wurde nichts geändert.
+
+```
+docker compose run --rm web-ui-test  ->  Test Files 2 passed, Tests 8 passed
+Im Browser: Knopf grau bei leerem Feld; nach "Alessio" + Betreten steht oben
+Raum A / Alessio, im sessionStorage liegt
+{"senderId":"ffeecb17-0967-4e94-bc9c-8ed07eae331b","senderName":"Alessio"}
+```
 
 ---
 
