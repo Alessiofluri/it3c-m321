@@ -1,5 +1,5 @@
-# Ausbaustufe 2: Broker, chat-service und die Datenbank.
-# Keycloak und web-gateway kommen in den folgenden Schritten dazu.
+# Ausbaustufe 3: Broker, chat-service, Datenbank und das Gateway mit der
+# Chat-Oberflaeche. Keycloak kommt in einem spaeteren Schritt dazu.
 services:
 
   postgres:
@@ -94,8 +94,39 @@ services:
     networks:
       - chat-net
 
-# KEIN ports:-Eintrag in dieser Datei. Der einzige offene Port des
-# Gesamtsystems gehört später dem web-gateway.
+
+  # Der einzige Dienst mit einem offenen Port. Er liefert die gebaute
+  # Oberflaeche aus und reicht /api/ an den chat-service weiter, siehe
+  # gateway/nginx.conf.
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    ports:
+      - "8080:80"
+    depends_on:
+      - chat-service
+    networks:
+      - chat-net
+
+  # Laeuft nicht beim normalen Start, sondern nur auf Zuruf:
+  #   docker compose run --rm web-ui-test
+  # Benutzt die Build-Stufe des Gateways, in der Node und die Tests
+  # liegen. Dadurch braucht auch das Testen kein npm auf dem Rechner.
+  web-ui-test:
+    profiles:
+      - test
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+      target: build
+    command: ["npm", "run", "test"]
+    networks:
+      - chat-net
+
+# Nur der gateway veroeffentlicht einen Port (8080). Alle anderen Dienste
+# haben bewusst keinen ports:-Eintrag und sind ausschliesslich im Netz
+# chat-net erreichbar, ueber ihren Dienstnamen.
 networks:
   chat-net:
     name: chat-net

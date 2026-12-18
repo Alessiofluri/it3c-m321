@@ -90,7 +90,20 @@ und `nginx.conf`. `docker-compose.yml` bekommt den Dienst `gateway` mit dem **ei
 Überschrift. `docker compose ps --format "{{.Service}}: {{.Publishers}}"` zeigt nur beim
 `gateway` eine Host-Portnummer. `docker compose exec gateway nginx -t` meldet `syntax is ok`.
 
-**Geprüft und korrigiert:** _(nachzutragen)_
+**Geprüft und korrigiert:** Drei Fragen zu `nginx.conf` und zum Dockerfile. Die Wirkung von
+`proxy_buffering off` (Frage 1) sass: ohne die Zeile kommt nichts an — verfeinert wurde nur,
+dass die Ereignisse nicht verloren gehen, sondern im Puffer liegen bleiben. Beim
+abschliessenden Schrägstrich in `proxy_pass` (Frage 2) war die Richtung vertauscht:
+beschrieben war das Verhalten **mit** Schrägstrich. Korrigiert: ohne ihn hängt nginx den
+ganzen Pfad an, beim `chat-service` käme `/api/messages` an und ergäbe `404`. Die zwei
+Build-Stufen (Frage 3) waren richtig begründet. Am Code wurde nichts geändert.
+
+```
+gateway:       [{0.0.0.0 80 8080 tcp}]    <- der einzige Host-Port
+chat-service:  [{ 8080 0 tcp}]
+GET /api/messages  -> 405 (Spring, Endpunkt folgt in Schritt 2)
+GET /api/stream    -> 200 text/event-stream, retry:2000 und :ping kommen an
+```
 
 ---
 
