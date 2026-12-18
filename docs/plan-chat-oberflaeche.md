@@ -134,7 +134,22 @@ auffindbar.
 `curl -s "http://localhost:8080/api/messages?roomId=$ROOM_A&limit=5"` liefert ein Array mit
 aufsteigenden `sentAt`; `…?roomId=abc` liefert `400`; ein leerer Raum liefert `[]`.
 
-**Geprüft und korrigiert:** _(nachzutragen)_
+**Geprüft und korrigiert:** Drei Fragen zur Abfrage und zum Fehlerzweig. Dass die Umkehr im
+Repository passiert, nachdem die neuesten 50 geholt sind, war richtig; ergänzt wurde der
+Grund für die absteigende Sortierung — der Index `idx_message_room_sent_at` greift nur in
+dieser Richtung, aufsteigend müsste Postgres alle Zeilen des Raums lesen. Dass `limit=2`
+die **neuesten** zwei liefert, war beim ersten Hinsehen nicht klar; gezeigt wurden die zwei
+beteiligten Zeilen (`ORDER BY … DESC … LIMIT ?` und die rückwärts laufende `for`-Schleife).
+Dass der Datenbank-Zweig nur den Verlauf betrifft, war richtig; geschärft wurde, dass der
+Sendeweg die Datenbank überhaupt nicht anfasst. Am Code wurde nichts geändert.
+
+```
+POST eins/zwei/drei                      -> je 202
+GET /api/messages?…&limit=5              -> eins, zwei, drei (aelteste oben)
+GET /api/messages?…&limit=2              -> zwei, drei (die neuesten zwei)
+GET /api/messages?roomId=<leerer Raum>   -> []
+GET /api/messages?roomId=abc / ohne Raum -> je 400
+```
 
 ---
 

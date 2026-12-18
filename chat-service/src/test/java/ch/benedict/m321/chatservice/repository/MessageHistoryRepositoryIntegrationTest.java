@@ -228,6 +228,81 @@ class MessageHistoryRepositoryIntegrationTest {
         return everything;
     }
 
+    /**
+     * Der Verlauf kommt mit der aeltesten Nachricht zuerst.
+     *
+     * Die Abfrage selbst sortiert absteigend, damit der Index greift —
+     * umgedreht wird erst danach im Repository. Geprueft wird deshalb das
+     * Ergebnis der Methode, nicht die Reihenfolge in der SQL-Abfrage.
+     */
+    @Test
+    void returnsTheLatestMessagesOldestFirst() {
+        UUID roomId = UUID.randomUUID();
+        ChatMessage first = messageIn(roomId, Instant.parse("2026-12-18T10:00:00Z"), "eins");
+        ChatMessage second = messageIn(roomId, Instant.parse("2026-12-18T10:00:01Z"), "zwei");
+        ChatMessage third = messageIn(roomId, Instant.parse("2026-12-18T10:00:02Z"), "drei");
+        insert(second);
+        insert(third);
+        insert(first);
+
+        List<ChatMessage> history = repository.findLatest(roomId, 50);
+
+        assertEquals(3, history.size());
+        assertEquals("eins", history.get(0).content());
+        assertEquals("zwei", history.get(1).content());
+        assertEquals("drei", history.get(2).content());
+        assertAscending(history);
+    }
+
+    /**
+     * Bei mehr Nachrichten als limit kommen die NEUESTEN.
+     *
+     * Das ist die Stelle, an der die absteigende Abfrage sichtbar wird:
+     * Geliefert werden die letzten beiden, nicht die ersten beiden.
+     */
+    @Test
+    void returnsTheNewestMessagesWhenTheLimitIsSmaller() {
+        UUID roomId = UUID.randomUUID();
+        insert(messageIn(roomId, Instant.parse("2026-12-18T11:00:00Z"), "alt"));
+        insert(messageIn(roomId, Instant.parse("2026-12-18T11:00:01Z"), "mittel"));
+        insert(messageIn(roomId, Instant.parse("2026-12-18T11:00:02Z"), "neu"));
+
+        List<ChatMessage> history = repository.findLatest(roomId, 2);
+
+        assertEquals(2, history.size());
+        assertEquals("mittel", history.get(0).content());
+        assertEquals("neu", history.get(1).content());
+    }
+
+    /**
+     * Ein Raum ohne Nachrichten ergibt eine leere Liste, keine Ausnahme.
+     *
+     * Die Oberflaeche zeigt dann einen leeren Chat. "Noch nichts
+     * geschrieben" ist ein normaler Zustand und kein Fehler.
+     */
+    @Test
+    void returnsAnEmptyListForARoomWithoutMessages() {
+        UUID emptyRoom = UUID.randomUUID();
+
+        List<ChatMessage> history = repository.findLatest(emptyRoom, 50);
+
+        assertTrue(history.isEmpty());
+    }
+
+    /** Nachrichten eines fremden Raums kommen nicht mit. */
+    @Test
+    void doesNotReturnTheHistoryOfAnotherRoom() {
+        UUID ownRoom = UUID.randomUUID();
+        UUID otherRoom = UUID.randomUUID();
+        insert(messageIn(ownRoom, Instant.parse("2026-12-18T12:00:00Z"), "eigen"));
+        insert(messageIn(otherRoom, Instant.parse("2026-12-18T12:00:01Z"), "fremd"));
+
+        List<ChatMessage> history = repository.findLatest(ownRoom, 50);
+
+        assertEquals(1, history.size());
+        assertEquals("eigen", history.get(0).content());
+    }
+
     private void insert(ChatMessage message) {
         Instant sentAt = message.sentAt();
         OffsetDateTime sentAtWithOffset = sentAt.atOffset(ZoneOffset.UTC);

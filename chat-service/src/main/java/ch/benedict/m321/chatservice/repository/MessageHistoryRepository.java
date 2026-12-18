@@ -11,6 +11,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -85,6 +86,28 @@ public class MessageHistoryRepository {
             LIMIT ?
             """;
 
+    /**
+     * Die neuesten Nachrichten eines Raums (Spezifikation 3.2).
+     *
+     * ORDER BY sent_at DESC passt genau zum vorhandenen Index
+     * idx_message_room_sent_at (room_id, sent_at DESC): Postgres liest die
+     * ersten Zeilen des Index und hoert auf, sobald LIMIT erreicht ist.
+     * Aufsteigend sortiert muesste es dagegen alle Zeilen des Raums lesen,
+     * nur um die letzten 50 zu finden.
+     *
+     * id DESC bricht den Gleichstand, falls zwei Nachrichten in derselben
+     * Mikrosekunde entstanden sind. Ohne diesen zweiten Schluessel waere
+     * bei Gleichstand nicht festgelegt, welche der beiden mitkommt, und
+     * zwei Aufrufe koennten verschiedene Ergebnisse liefern.
+     */
+    private static final String LATEST_SQL = """
+            SELECT id, room_id, sender_id, sender_name, content, sent_at
+            FROM message
+            WHERE room_id = ?
+            ORDER BY sent_at DESC, id DESC
+            LIMIT ?
+            """;
+
     private final JdbcTemplate jdbcTemplate;
 
     /**
@@ -116,6 +139,28 @@ public class MessageHistoryRepository {
     public List<ChatMessage> findPageAfter(UUID roomId, Instant anchorSentAt, UUID anchorId) {
         OffsetDateTime anchorTime = anchorSentAt.atOffset(ZoneOffset.UTC);
         return jdbcTemplate.query(PAGE_SQL, this::mapMessage, roomId, anchorTime, anchorTime, anchorId, PAGE_SIZE);
+    }
+
+    /**
+     * Die neuesten Nachrichten eines Raums, aelteste zuerst.
+     *
+     * Die Abfrage liefert absteigend, weil nur in dieser Richtung der
+     * Index greift. Die Oberflaeche braucht sie aber aufsteigend, mit der
+     * aeltesten oben — deshalb wird die Liste hier umgedreht. Das kostet
+     * nichts: Es liegen hoechstens 200 Zeilen im Hauptspeicher.
+     *
+     * Die Umkehr steht hier und nicht in der Oberflaeche, damit jeder
+     * Aufrufer dieselbe Reihenfolge bekommt und nicht jeder sie selbst
+     * herstellen muss.
+     */
+    public List<ChatMessage> findLatest(UUID roomId, int limit) {
+        List<ChatMessage> newestFirst = jdbcTemplate.query(LATEST_SQL, this::mapMessage, roomId, limit);
+        List<ChatMessage> oldestFirst = new ArrayList<>();
+        for (int i = newestFirst.size() - 1; i >= 0; i = i - 1) {
+            ChatMessage message = newestFirst.get(i);
+            oldestFirst.add(message);
+        }
+        return oldestFirst;
     }
 
     /** Liest nur die Spalte sent_at, für die Ankersuche. */
