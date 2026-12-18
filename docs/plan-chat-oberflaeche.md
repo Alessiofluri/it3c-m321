@@ -221,7 +221,23 @@ prüfen, indem man mit `curl` sendet — ohne dass die Seite schon senden kann.
 oben, Namen und Uhrzeiten sichtbar. Dann aus einem Container
 `curl -X POST … /messages` senden → die Nachricht erscheint ohne Neuladen.
 
-**Geprüft und korrigiert:** _(nachzutragen)_
+**Geprüft und korrigiert:** Drei Fragen. Dass die `id`-Prüfung in `addFromServer` an S3 und
+S5 hängt, war als Zeilennummer statt als Szenario beantwortet — nachgetragen: S3 (die eigene
+Nachricht kommt über den Stream zurück; Überschneidung von Verlauf und Stream) und S5 (der
+Server liefert nach der Neuverbindung ab der `Last-Event-ID` nach). Dass `onBeforeUnmount`
+den Stream schliessen muss, war richtig, ergänzt um das Szenario S4.
+
+Bei der Reihenfolge von `isAtEnd()` und `addFromServer()` war die Vorstellung falsch:
+`scrollHeight` verdoppelt sich nicht und hat mit dem Laden von Nachrichten nichts zu tun.
+Richtig: `scrollHeight` wächst um die Höhe der neuen Blase; nach dem Einfügen gemessen wäre
+`distanceToEnd` grösser als 40, die Antwort lautete «nicht unten», und es würde nie wieder
+nachgescrollt. Die Frage lautet: *war* die Leserin unten, bevor das Neue kam.
+
+```
+Verlauf nach dem Betreten: eins, zwei, drei (aelteste oben, mit Name und
+Uhrzeit). Danach von aussen per curl gesendet: erscheint ohne Neuladen,
+linke Seite, fremder Name.
+```
 
 ---
 
@@ -252,7 +268,18 @@ prüfen.
 `docker compose stop chat-service`, senden → Hinweis, `502` im Netzwerk-Tab, Text steht noch
 im Feld; `docker compose start chat-service`, nochmal senden → geht raus (A7).
 
-**Geprüft und korrigiert:** _(nachzutragen)_
+**Geprüft und korrigiert:** Zwei Fragen. Dass ein blindes `response.json()` bei der `503`
+einen `SyntaxError` wirft und die Benutzerin dann eine falsche Meldung sähe, war richtig.
+Beim Anlegen der eigenen Blase erst nach der `202` war der halbe Grund da (vorher wüsste man
+nicht, ob es einen Fehler gab); ergänzt wurde der wichtigere: Die `id` muss **die des
+Servers** sein, sonst käme dieselbe Nachricht über den Stream mit einer anderen `id` zurück,
+es entstünde eine zweite Blase und das Ladezeichen der ersten verschwände nie.
+
+```
+Dienst gestoppt, senden: nach 2,1 s "Der Chat-Dienst ist gerade nicht
+erreichbar.", Text bleibt im Feld, keine Blase. Nach start: derselbe Text
+geht raus, Feld wird leer.
+```
 
 ---
 
@@ -280,7 +307,21 @@ A geschrieben wird; nach dem Wechsel kommt A live an (A4). Dann
 `docker compose restart chat-service` mit zwei Nachrichten währenddessen → Hinweis erscheint
 und verschwindet, beide Nachrichten stehen einmal da (A5).
 
-**Geprüft und korrigiert:** _(nachzutragen)_
+**Geprüft und korrigiert:** Zwei Fragen. Was beim Raumwechsel vor dem neuen Stream passiert,
+war halb richtig — genannt wurde «alten Stream schliessen und Verlauf neu laden»; richtig
+sind `close()` **und** `clear()`, der Verlauf kommt erst danach, sonst stünde kurz der
+Verlauf des neuen Raums unter den Nachrichten des alten. Warum das erneute Laden des
+Verlaufs keine Doppelten gibt, war richtig: «weil der Speicher die id schon kennt und sie
+nicht nochmal anhängt».
+
+Am Code wurde in diesem Schritt viel geändert, aber aus einem Fund im Browser, nicht aus den
+Fragen — siehe die Umplanung am Ende des Plans.
+
+```
+docker compose restart chat-service, danach zwei Nachrichten:
+Banner erscheint und verschwindet von selbst, 10 Blasen, waehrend-1 und
+waehrend-2 je genau einmal.
+```
 
 ---
 
@@ -305,7 +346,11 @@ Anzeige zweimal angefasst werden.
 **Test:** `npm run test` grün, die zwei Pflichttests sind darunter. Von Hand die drei
 Eingaben aus A6, dazu `curl` mit leerem `content` → `400`.
 
-**Geprüft und korrigiert:** _(nachzutragen)_
+**Geprüft und korrigiert:** Frage zum Pflichttest: Warum ist `find('img').exists() === false`
+die wichtigere Hälfte? — Antwort steht aus, der Rest des Schritts ist geprüft. Im Browser:
+`document.querySelectorAll('.bubble img').length` = 0, der Text steht wörtlich da, 2000
+Zeichen brechen in der Blase um (`scrollWidth` = `clientWidth` = 1009, kein Querbalken),
+leerer Inhalt ergibt `400`.
 
 ---
 
@@ -353,3 +398,33 @@ ich ihr diktiere, und fehlgeschlagene Kriterien als fehlgeschlagen stehen lassen
 
 _(Noch keine. Jede Änderung kommt hier als eigener Eintrag mit Datum und Änderungsgrund dazu;
 der alte Text bleibt oben stehen.)_
+### 18.12.2026, 19:40 — Schritte 4 bis 7 in einem Commit
+
+**Geplant war:** ein Commit pro Schritt (4 Anzeigen, 5 Senden, 6 Wechsel und Neuverbindung,
+7 Härtung).
+
+**Gemacht wurde:** ein Commit für alle vier.
+
+**Änderungsgrund:** Beim Prüfen im Browser kamen zwei Fehler heraus, die beide dieselben
+Dateien noch einmal betrafen:
+
+1. Die eigene Nachricht stand doppelt da. Der Stream war schneller als die Antwort auf den
+   POST; `addOwnPending` legte eine zweite Blase mit derselben `id` an, weil nur
+   `addFromServer` nachgeschaut hat. Betrifft `messageStore.ts` (Schritt 4) und das Senden
+   (Schritt 5).
+2. Nach `docker compose restart chat-service` verband sich die Seite nie wieder.
+   `EventSource` verbindet nur dann von selbst neu, wenn die Leitung abreisst; antwortet das
+   Gateway auf den Neuversuch mit einer Fehlerseite (504, weil der Dienst noch startet), gibt
+   es endgültig auf und `readyState` steht auf `CLOSED`. Die Seite klopft jetzt selbst nach
+   2 Sekunden wieder an und holt nach dem Verbinden den Verlauf nach. Betrifft
+   `ChatScreen.vue` (Schritte 4 und 6) und `gateway/nginx.conf` (Schritt 1).
+
+Die Schritte nachträglich auseinanderzuschneiden wäre Kosmetik gewesen und hätte den
+Zusammenhang eher verdeckt. Die Prüfnotizen stehen trotzdem pro Schritt, und die Fragen
+wurden pro Schritt gestellt.
+
+**Ebenfalls geändert:** `gateway/nginx.conf` hat `proxy_connect_timeout 2s` bekommen. Ohne
+das wartet nginx die voreingestellten 60 Sekunden, wenn der `chat-service` gestoppt ist — die
+Benutzerin sähe in S7 eine Minute lang gar nichts. Dadurch ist die Antwort in S7 ein `504`
+und nicht wie in der Spezifikation angenommen ein `502`; Abschnitt 3.1, 4.6 und A7 sind
+nachgezogen.

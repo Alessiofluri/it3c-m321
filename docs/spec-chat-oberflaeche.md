@@ -118,7 +118,7 @@ vergibt der Server.
 | Nachricht angenommen | `202 Accepted` | Die Nachricht ist angenommen, aber noch nirgends gespeichert. `MessageController.java:29`] |
 | Feld fehlt oder ist leer | `400 Bad Request` | Bean Validation lehnt ab, Spring antwortet mit seinem Standard-Fehler-JSON |
 | Broker nicht erreichbar | `503 Service Unavailable` | Hinweis: 500 hiesse „unser Fehler, keine Ahnung", 503 heisst „versuch es gleich nochmal" |
-| `chat-service` gestoppt | `502 Bad Gateway` | kommt vom Gateway, nicht vom Dienst — der Dienst antwortet ja gar nicht mehr |
+| `chat-service` gestoppt | `504 Gateway Timeout`, seltener `502 Bad Gateway` | kommt vom Gateway, nicht vom Dienst — der Dienst antwortet ja gar nicht mehr. Gemessen: `504` nach 2 s, wenn der Container im Betrieb gestoppt wird (er schickt keine Absage, die Pakete verschwinden einfach); `502` sofort, wenn das Gateway startet, während der Dienst schon weg ist |
 
 **Wie die Oberfläche eine Fehlerantwort liest:** Sie entscheidet **am Statuscode**, nicht am
 Körper. Den Körper liest sie als Text (`response.text()`); nur bei der `400` versucht sie,
@@ -555,15 +555,22 @@ Nachricht nicht gesendet werden konnte. Der getippte Text steht unverändert im 
 Nach `docker compose start chat-service` genügt ein zweiter Klick auf «Senden», und die
 Nachricht geht raus.
 
-**Woher der Fehler kommt:** Die Seite bekommt `502 Bad Gateway` — und zwar von nginx, nicht
-vom `chat-service`. Der ist gestoppt und kann gar nichts antworten; nginx versucht
-weiterzureichen, findet im Docker-Netz niemanden und antwortet selbst. Deshalb steht die
-`502` in der Statustabelle in 3.1, obwohl der `chat-service` sie nie sendet.
+**Woher der Fehler kommt:** Die Seite bekommt `504 Gateway Timeout` — und zwar von nginx,
+nicht vom `chat-service`. Der ist gestoppt und kann gar nichts antworten; nginx versucht
+weiterzureichen, bekommt vom gestoppten Container nicht einmal eine Absage (die Pakete
+verschwinden) und antwortet nach der eingestellten Wartezeit selbst. Diese Wartezeit steht
+in `gateway/nginx.conf` auf `proxy_connect_timeout 2s`; mit der Voreinstellung von 60
+Sekunden sähe man eine Minute lang gar nichts. Gemessen: `504` nach 2,0 s.
+
+`502 Bad Gateway` kommt im selben Fall nur dann, wenn das Gateway **startet**, während der
+Dienst schon weg ist — dann gibt es die Gegenstelle von Anfang an nicht und die Antwort ist
+sofort da. Die Oberfläche behandelt beide Codes gleich, weil sie für die Benutzerin dasselbe
+bedeuten.
 
 **Warum der Text erst nach einer bestätigten Antwort aus dem Feld verschwindet:** Die
 Nachricht soll vom Textfeld erst verschwinden, wenn die `202` angekommen ist. Solange keine
 `202` da ist, ist nicht bestätigt, dass die Nachricht überhaupt angenommen wurde — bei
-einer `502` wurde sie es gerade nicht. Würde das Feld schon beim Klick geleert, wäre der
+einer `504` wurde sie es gerade nicht. Würde das Feld schon beim Klick geleert, wäre der
 Text weg, und der Benutzer müsste ihn neu tippen. So bleibt er stehen, und nichts muss
 irgendwo zwischengespeichert werden.
 
@@ -616,9 +623,9 @@ wird bei der Abnahme am Abend nachgetragen.
 | **A4** | S4: Raum B bleibt still, Wechsel nach A ohne Neuladen | Drittes Fenster in Raum B öffnen, währenddessen in Raum A 3 Nachrichten senden, danach im dritten Fenster auf «Raum wechseln» und A wählen | in B kommt **keine** Nachricht aus A an; nach dem Wechsel erscheinen Verlauf von A und neue Nachrichten live; die Seite wurde nicht neu geladen | |
 | **A5** | S5: Verbindungsverlust wird angezeigt, Neuverbindung von selbst, nichts fehlt, nichts doppelt | `docker compose restart chat-service`, währenddessen aus dem anderen Fenster 2 Nachrichten senden | Hinweis erscheint und verschwindet ohne Zutun; nach ≤ 30 s stehen beide Nachrichten da, **je einmal**, in der richtigen Reihenfolge | |
 | **A6** | S6: fremder Text bleibt Text, 2000 Zeichen brechen um, leere Nachricht wird abgelehnt | Nacheinander senden: `<img src=x onerror=alert(1)>`, 2000 Zeichen ohne Leerzeichen, leere Eingabe. Zusätzlich `curl -X POST .../api/messages` mit leerem `content` | Zeichenkette erscheint **wörtlich** als Text, kein Fenster geht auf, Konsole leer; kein waagrechter Rollbalken (`document.documentElement.scrollWidth === clientWidth`); Senden-Knopf bleibt inaktiv; `curl` bekommt `400` | |
-| **A7** | S7: gestoppter Dienst ergibt verständlichen Fehler, der Text bleibt stehen | `docker compose stop chat-service`, senden, Netzwerk-Tab ansehen, dann `docker compose start chat-service` und denselben Text nochmal senden | Hinweis oben in der Mitte; im Netzwerk-Tab `502`; Eingabefeld **unverändert**; nach dem Start kommt `202` und die Nachricht erscheint | |
+| **A7** | S7: gestoppter Dienst ergibt verständlichen Fehler, der Text bleibt stehen | `docker compose stop chat-service`, senden, Netzwerk-Tab ansehen, dann `docker compose start chat-service` und denselben Text nochmal senden | Hinweis oben in der Mitte; im Netzwerk-Tab `504` (oder `502`); Eingabefeld **unverändert**; nach dem Start kommt `202` und die Nachricht erscheint | |
 | **A8** | S8: Quelltext kommentiert, README startfähig, keine Geheimnisse im Repo | `git ls-files \| grep -E "^\.env$\|node_modules"`, README gegenlesen, Sichtprüfung der Vue-Dateien | kein Treffer bei `git ls-files`; README nennt `.env`-Kopie, `docker compose up -d --build`, `http://localhost:8080`, die vier Raum-UUIDs und den Testbefehl; über jeder Komponente und jeder Funktion steht ein Kommentar | |
-| **A9** | Alle Tests grün in **einem** Lauf, inklusive der zwei Pflichttests | `docker compose run --rm web-ui-test` (Vitest im Build-Container, damit kein `npm` nötig ist) | 0 fehlgeschlagen, 0 übersprungen; die Tests aus der Tabelle unten sind dabei | |
+| **A9** | Alle Tests grün in **einem** Lauf, inklusive der zwei Pflichttests | `docker compose run --rm --build web-ui-test` (Vitest im Build-Container, damit kein `npm` nötig ist) | 0 fehlgeschlagen, 0 übersprungen; die Tests aus der Tabelle unten sind dabei | |
 | **A10** | Extras stören kein Szenario | Nach dem Einbau von Smileys und blinkendem Tab A1 bis A9 **noch einmal** durchgehen | alle Ergebnisse unverändert; falls nicht, wird das Extra wieder entfernt | |
 
 **Zu A3 — „in ≤ 2 s":** Gemessen wird mit blossem Auge, nicht mit einer Stoppuhr im Code.
